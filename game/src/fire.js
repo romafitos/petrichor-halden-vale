@@ -3,7 +3,7 @@
 // fires thrown downwind, crown runs in dense timber, and re-ignition of
 // ground that was wetted but has dried out. Water and pink foam retardant
 // knock cells down; retardant zones block ignition for a long time.
-// Visuals: layered flame tongues (additive point sprites from a drawn atlas),
+// Visuals: layered flame tongues (nested-tongue point sprites from a drawn atlas),
 // ground glow, embers, dark smoke columns that lean with the wind, steam where
 // water hits flame, a falling water curtain, scoop spray. All procedural.
 import * as THREE from 'three';
@@ -15,27 +15,42 @@ const NSPOT = 20;
 
 // ---- Textures drawn on canvases ----
 function flameAtlas(rand) {
+  // Four frames, each a small fire: three nested tongues per frame (deep red
+  // outer, orange body, yellow-white core) plus side licks, so a flame keeps
+  // a readable shape and inner structure instead of a soft blob.
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S * 2;
   const g = c.getContext('2d');
+  function tongue(cx, base, w, h, lean, wob) {
+    g.beginPath();
+    g.moveTo(cx, base);
+    g.bezierCurveTo(cx - w * 1.05, base - h * 0.04, cx - w * 0.95 - wob, base - h * 0.42, cx - w * 0.42, base - h * 0.62);
+    g.bezierCurveTo(cx - w * 0.2 + wob * 0.4, base - h * 0.76, cx - w * 0.1, base - h * 0.86, cx + lean, base - h);
+    g.bezierCurveTo(cx + w * 0.22 + lean * 0.5, base - h * 0.8, cx + w * 0.4 - wob * 0.3, base - h * 0.7, cx + w * 0.5, base - h * 0.55);
+    g.bezierCurveTo(cx + w * 0.98 + wob, base - h * 0.38, cx + w * 1.05, base - h * 0.04, cx, base);
+    g.closePath();
+  }
   for (let f = 0; f < 4; f++) {
     const ox = (f % 2) * S, oy = Math.floor(f / 2) * S;
     g.save(); g.translate(ox, oy);
-    // A licking tongue: wide rounded base, wavy sides, a bent tip.
-    const lean = (rand() - 0.5) * 22, wob = 6 + rand() * 8;
-    g.beginPath();
-    g.moveTo(S * 0.5, S * 0.98);
-    g.bezierCurveTo(S * 0.06, S * 0.95, S * 0.12 - wob * 0.3, S * 0.6, S * 0.32, S * 0.42);
-    g.bezierCurveTo(S * 0.4 + wob * 0.2, S * 0.3, S * 0.38, S * 0.18, S * 0.5 + lean, S * 0.02);
-    g.bezierCurveTo(S * 0.62 + lean * 0.4, S * 0.2, S * 0.7 - wob * 0.2, S * 0.3, S * 0.68, S * 0.44);
-    g.bezierCurveTo(S * 0.88 + wob * 0.3, S * 0.6, S * 0.94, S * 0.95, S * 0.5, S * 0.98);
-    g.closePath();
-    const grad = g.createRadialGradient(S * 0.5, S * 0.86, 2, S * 0.5, S * 0.7, S * 0.62);
-    grad.addColorStop(0, 'rgba(255,255,235,1)');
-    grad.addColorStop(0.22, 'rgba(255,226,120,1)');
-    grad.addColorStop(0.5, 'rgba(255,140,40,0.95)');
-    grad.addColorStop(0.8, 'rgba(220,60,20,0.75)');
-    grad.addColorStop(1, 'rgba(160,30,10,0)');
-    g.fillStyle = grad; g.fill();
+    const base = S * 0.97, lean = (rand() - 0.5) * 20, wob = 4 + rand() * 7;
+    // side licks first (behind)
+    for (let k = 0; k < 2; k++) {
+      const sx = S * (k ? 0.72 : 0.28) + (rand() - 0.5) * 6;
+      tongue(sx, base, S * 0.15, S * (0.42 + rand() * 0.2), (k ? 1 : -1) * (6 + rand() * 8), wob * 0.5);
+      g.fillStyle = 'rgba(214,58,22,0.85)'; g.fill();
+    }
+    const layers = [
+      [S * 0.36, S * 0.95, 'rgba(200,44,16,0.92)', 'rgba(255,110,30,0.96)'],
+      [S * 0.27, S * 0.74, 'rgba(255,120,28,0.97)', 'rgba(255,186,60,1)'],
+      [S * 0.17, S * 0.5, 'rgba(255,210,90,1)', 'rgba(255,250,215,1)'],
+      [S * 0.09, S * 0.26, 'rgba(255,248,220,1)', 'rgba(255,255,250,1)'],
+    ];
+    for (const [w, h, cTop, cBase] of layers) {
+      tongue(S * 0.5 + lean * 0.15, base, w, h, lean * (h / S), wob * (w / S) * 3);
+      const gr = g.createLinearGradient(0, base - h, 0, base);
+      gr.addColorStop(0, cTop); gr.addColorStop(1, cBase);
+      g.fillStyle = gr; g.fill();
+    }
     g.restore();
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
@@ -74,7 +89,7 @@ function makePoints(scene, n, map, additive, atlas) {
         gl_PointSize = clamp(size * uScale / max(1.0, -mv.z), 0.0, uMax); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform sampler2D map; uniform float atlas; varying float vA; varying vec3 vT; varying float vF;
       void main(){ vec2 uv = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y);
-        if (atlas > 0.5) { uv = (uv + vec2(mod(vF, 2.0), 1.0 - floor(vF / 2.0))) * 0.5; }
+        if (atlas > 0.5) { float f = mod(vF, 4.0); if (vF >= 4.0) uv.x = 1.0 - uv.x; uv = (uv + vec2(mod(f, 2.0), 1.0 - floor(f / 2.0))) * 0.5; }
         vec4 c = texture2D(map, uv); gl_FragColor = vec4(c.rgb * vT, c.a * vA); if (gl_FragColor.a < 0.004) discard; }`,
   });
   const pts = new THREE.Points(geo, mat);
@@ -107,10 +122,10 @@ export function makeFire(scene, world, seed) {
 
   const flameTex = flameAtlas(rand);
   const FL_PER = 5;
-  const flames = makePoints(scene, cells.length * FL_PER, flameTex, true, true);
+  const flames = makePoints(scene, cells.length * FL_PER, flameTex, false, true);
   flames.mat.uniforms.uMax.value = 300;   // a flame right under the camera must not swallow the frame
   const glow = makePoints(scene, cells.length, softTex('rgba(255,150,60,0.9)', 'rgba(255,90,20,0)', false), true, false);
-  const NEMB = 160, embers = makePoints(scene, NEMB, softTex('rgba(255,230,160,1)', 'rgba(255,120,30,0)', false), true, false);
+  const NEMB = 320, embers = makePoints(scene, NEMB, softTex('rgba(255,230,160,1)', 'rgba(255,120,30,0)', false), true, false);
   const NSMOKE = 420, smoke = makePoints(scene, NSMOKE, softTex('rgba(255,255,255,0.75)', 'rgba(255,255,255,0)', true, rand), false, false);
   const NSTEAM = 140, steam = makePoints(scene, NSTEAM, softTex('rgba(255,255,255,0.8)', 'rgba(255,255,255,0)', true, rand), false, false);
   const NDROP = 900, drops = makePoints(scene, NDROP, softTex('rgba(255,255,255,1)', 'rgba(220,240,255,0)', false), false, false);
@@ -332,14 +347,15 @@ export function makeFire(scene, world, seed) {
         const h = H * fl * (k === 0 ? 1.15 : 0.55 + 0.12 * k);
         const j = (fi + k) * 3;
         flames.pos[j] = c.x + ox + wind.x * h * 0.08; flames.pos[j + 1] = heightAt(c.x + ox, c.z + oz) + h * 0.42; flames.pos[j + 2] = c.z + oz + wind.y * h * 0.08;
-        flames.size[fi + k] = h;
-        flames.alpha[fi + k] = Math.min(1, 0.55 + c.intensity * 0.6);
-        flames.tint[j] = 1; flames.tint[j + 1] = 0.85 + 0.15 * Math.sin(ph); flames.tint[j + 2] = 0.8;
-        flames.frame[fi + k] = (i + k) % 4;
+        flames.size[fi + k] = h * (0.8 + 0.4 * (0.5 + 0.5 * Math.sin(ph * 5.7 + c.i)));
+        flames.alpha[fi + k] = Math.min(1, 0.7 + c.intensity * 0.5);
+        const hot = k === 0 ? 0.78 : k < 3 ? 0.92 : 1.0;
+        flames.tint[j] = 1.0; flames.tint[j + 1] = hot * (0.9 + 0.1 * Math.sin(ph)); flames.tint[j + 2] = hot * 0.85;
+        flames.frame[fi + k] = ((i * 3 + k) % 4) + (((i + k * 2) % 3 === 0) ? 4 : 0);   // mirrored variants too
       }
       fi += FL_PER;
       glow.pos[gi * 3] = c.x; glow.pos[gi * 3 + 1] = c.y + 3; glow.pos[gi * 3 + 2] = c.z;
-      glow.size[gi] = 34 + c.intensity * 30; glow.alpha[gi] = 0.28 + 0.2 * c.intensity;
+      glow.size[gi] = 44 + c.intensity * 40; glow.alpha[gi] = 0.36 + 0.24 * c.intensity;
       glow.tint[gi * 3] = 1; glow.tint[gi * 3 + 1] = 0.6; glow.tint[gi * 3 + 2] = 0.3;
     }
 
@@ -365,7 +381,8 @@ export function makeFire(scene, world, seed) {
       smoke.size[i] = 14 + k * 70 * (0.6 + c.intensity * 0.6);
       smoke.alpha[i] = ok ? Math.min(1, k * 8) * (1 - k) * 0.72 : 0;
       const sh = 0.1 + k * 0.32;
-      smoke.tint[i * 3] = sh * 1.05; smoke.tint[i * 3 + 1] = sh * 0.98; smoke.tint[i * 3 + 2] = sh * 0.92;
+      const lit = Math.max(0, 1 - k * 3.2) * (0.25 + c.intensity * 0.45);
+      smoke.tint[i * 3] = sh * 1.05 + lit; smoke.tint[i * 3 + 1] = sh * 0.98 + lit * 0.42; smoke.tint[i * 3 + 2] = sh * 0.92 + lit * 0.12;
     }
 
     // ---- Embers ----
@@ -382,7 +399,7 @@ export function makeFire(scene, world, seed) {
       e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt; e.vy -= dt * 2;
       const ok = cells[e.cell].active && cells[e.cell].intensity > 0.3;
       embers.pos[i * 3] = e.x; embers.pos[i * 3 + 1] = ok ? e.y : -300; embers.pos[i * 3 + 2] = e.z;
-      embers.size[i] = 1.2; embers.alpha[i] = ok ? (1 - e.age / e.life) : 0;
+      embers.size[i] = 1.9; embers.alpha[i] = ok ? (1 - e.age / e.life) : 0;
       embers.tint[i * 3] = 1; embers.tint[i * 3 + 1] = 0.7; embers.tint[i * 3 + 2] = 0.35;
     }
 

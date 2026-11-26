@@ -218,13 +218,21 @@ function applyShot(n) {
     campaign.credits = 210; campaign.medals = { first: 1, nostall: 1, spotter: 1, scoop10: 1, dome: 1, butter: 1 }; campaign.owned = { foam: true, tank: true };
     mission.phase = 'rtb'; mission.containedAt = 100;
     st.onGround = false; st.foam = true;
-    // Short final just past the approach lights, so the strip and its PAPI read large in the frame.
+    // The last hot spots smoulder on the ridge flank north-west of the strip,
+    // under the setting sun: the fire is held, not gone.
+    for (const [x, z, k] of [[-320, -920, 0.6], [-300, -985, 0.75], [-345, -1040, 0.7], [-272, -1095, 0.65], [-330, -1150, 0.7], [-250, -1180, 0.55], [-370, -860, 0.5]]) fire.state.lightSpot(x, z, k);
+    preroll(240);
+    for (const c of fire.state.cells) if (c.kind === 'line') c.intensity = 0;
+    // Short final, 3° on the PAPI, the whole strip and its lights ahead.
     const dz = -462;
-    st.pos.set(STRIP.x + 1.2, Math.max(STRIP.y + Math.tan(3 * Math.PI / 180) * (dz - (STRIP.z + 150)), world.heightAt(STRIP.x, dz) + 8), dz);
-    st.heading = 0.0; st.pitch = -0.05; st.roll = 0.03; st.speed = 33; st.throttle = 0.32;
+    st.pos.set(STRIP.x + 1.2, Math.max(STRIP.y + Math.tan(3 * Math.PI / 180) * (dz - (STRIP.z + 60)), world.heightAt(STRIP.x, dz) + 8), dz);
+    st.heading = 0.0; st.pitch = -0.03; st.roll = 0.0; st.speed = 34; st.throttle = 0.32;
     st.tank = 0; st.fuel = 37; st.acresSaved = 214; st.drops = 9; st.scoops = 8;
     mission.timeLeft = 65; mission.elapsed = 415;
     st.message = 'LINE HOLDS — HALDEN IS SAFE · LAND ON CORRAN STRIP'; st.messageTimer = 99;
+    world.update(STEP, simTime, st.pos);
+    const p = st.pos;
+    shotCam = { pos: new THREE.Vector3(p.x + 5, p.y + 6.5, p.z + 24), look: new THREE.Vector3(p.x - 10, p.y - 1, p.z - 130) };
     camMode = 'chase';
   }
   updateCamera(10);
@@ -323,7 +331,7 @@ function animate() {
   updateCamera(rawDt);
   fire.setScale(renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI / 180) / 2)));
   const nearStrip = mission.phase === 'rtb' && st.pos.z > STRIP.z && st.pos.z < STRIP.z + 900;
-  hud.update(st, fire.state, mission, { acres: st.acresSaved, medals: medalCount(), credits: campaign.credits, radio: radioLine(), papi: nearStrip ? world.papiState : '' });
+  hud.update(st, fire.state, mission, { acres: st.acresSaved, medals: medalCount(), credits: campaign.credits, radio: radioLine(), papi: nearStrip ? world.papiState : '', papiWhites: world.papiWhites });
   renderer.render(scene, camera);
   frames++;
   if (shotMode && frames === 12) window.__shotReady = true;

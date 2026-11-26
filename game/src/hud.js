@@ -149,7 +149,7 @@ export function buildHud() {
       const hdg = ((st.heading * 180 / Math.PI) % 360 + 360) % 360;
       el('hud-spd').textContent = String(Math.round(kt));
       el('hud-alt').textContent = String(Math.round(ft));
-      el('hud-hdg').textContent = String(Math.round(hdg)).padStart(3, '0');
+      el('hud-hdg').textContent = String(Math.round(hdg) || 360).padStart(3, '0');
       el('hud-tank-lbl').textContent = st.foam ? 'FOAM RETARDANT' : 'WATER TANK';
       el('hud-tank').style.width = st.tank + '%';
       el('hud-tank').style.background = st.foam ? '#ff6f8e' : '';
@@ -173,7 +173,11 @@ export function buildHud() {
       el('hud-stall').style.display = st.stallWarn ? 'block' : 'none';
       el('hud-msg').textContent = st.message || '';
       el('hud-msg').style.opacity = st.messageTimer > 0 ? '1' : '0';
-      el('hud-papi').textContent = extra.papi ? 'PAPI · ' + extra.papi.toUpperCase() : '';
+      if (extra.papi) {
+        const whites = extra.papiWhites;
+        let dots = ''; for (let k = 0; k < 4; k++) dots += `<i class="${k < whites ? 'w' : 'r'}"></i>`;
+        el('hud-papi').innerHTML = 'PAPI ' + dots + ' &nbsp;' + extra.papi.toUpperCase();
+      } else el('hud-papi').textContent = '';
       el('hud-papi').style.display = extra.papi ? 'block' : 'none';
       if (extra.radio) {
         el('radio').style.display = 'block';

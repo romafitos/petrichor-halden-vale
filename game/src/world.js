@@ -22,8 +22,8 @@ export const TIMES = {
     hemiSky: 0xd2dcea, hemiGround: 0x6a5634, hemiInt: 1.25, fog: 0xc8b49a, fogNear: 500, fogFar: 3600, exposure: 1.0, water: 0x2e6a84 },
   afternoon: { top: 0x35588f, mid: 0xc0a48e, low: 0xffb878, sun: [-0.7, 0.32, 0.45], sunCol: 0xffd2a0, sunInt: 3.4,
     hemiSky: 0xc8b8c8, hemiGround: 0x6a4c30, hemiInt: 1.25, fog: 0xdcae86, fogNear: 550, fogFar: 3800, exposure: 1.1, water: 0x356a86 },
-  dusk: { top: 0x1d2a52, mid: 0x7a5a7e, low: 0xff9a4d, sun: [-0.82, 0.16, -0.25], sunCol: 0xffb36b, sunInt: 3.2,
-    hemiSky: 0xc4b4e6, hemiGround: 0x8a6a48, hemiInt: 1.95, fog: 0xe0a47a, fogNear: 600, fogFar: 3800, exposure: 1.78, water: 0x3a5a7a },
+  dusk: { top: 0x24356a, mid: 0xc07a78, low: 0xffa552, sun: [-0.3, 0.125, -0.95], sunCol: 0xffb36b, sunInt: 3.2,
+    hemiSky: 0xe6c0b0, hemiGround: 0x8a6a48, hemiInt: 1.95, fog: 0xe0a47a, fogNear: 600, fogFar: 3800, exposure: 1.78, water: 0x3a5a7a },
   night: { top: 0x070b1a, mid: 0x1a2440, low: 0x3a3450, sun: [0.4, 0.55, -0.5], sunCol: 0x9fb4ff, sunInt: 1.1,
     hemiSky: 0x4a5a8a, hemiGround: 0x2a2018, hemiInt: 0.9, fog: 0x1c2232, fogNear: 400, fogFar: 3000, exposure: 1.5, water: 0x1a2a40 },
 };
@@ -66,12 +66,12 @@ export function buildWorld(scene, seed) {
   // ---- Sky dome (sun disc, haze, moon + stars at night) ----
   const skyU = {
     top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() },
-    sunDir: { value: new THREE.Vector3(0, 1, 0) }, night: { value: 0 },
+    sunDir: { value: new THREE.Vector3(0, 1, 0) }, night: { value: 0 }, glowAmt: { value: 0 },
   };
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `varying vec3 vP; uniform vec3 top, mid, low, sunDir; uniform float night;
+    fragmentShader: `varying vec3 vP; uniform vec3 top, mid, low, sunDir; uniform float night, glowAmt;
       float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
       void main(){
         vec3 d = normalize(vP);
@@ -81,6 +81,7 @@ export function buildWorld(scene, seed) {
         float s = max(dot(d, sunDir), 0.0);
         c += vec3(1.0, 0.62, 0.3) * pow(s, 220.0) * 2.2 * (1.0 - night);
         c += vec3(1.0, 0.55, 0.25) * pow(s, 9.0) * 0.25 * (1.0 - night);
+        c += vec3(1.0, 0.5, 0.22) * pow(s, 3.0) * glowAmt * (1.0 - smoothstep(0.0, 0.5, h));
         c += vec3(0.85, 0.9, 1.0) * pow(s, 900.0) * 3.0 * night;
         float st = step(0.9975, hash(floor(d * 420.0))) * smoothstep(0.05, 0.4, h);
         c += vec3(st) * night * 0.9;
@@ -396,7 +397,7 @@ export function buildWorld(scene, seed) {
     bar.rotation.x = -Math.PI / 2; bar.position.set(STRIP.x + k * 2.6, STRIP.y + 0.5, STRIP.z + 196);
     stripGroup.add(bar);
   }
-  const lightGeo = new THREE.SphereGeometry(0.9, 8, 6);
+  const lightGeo = new THREE.SphereGeometry(0.42, 8, 6);   // small fixtures; the halos carry them at range
   const lit = (c, e) => new THREE.MeshStandardMaterial({ color: c, emissive: e, emissiveIntensity: 2.4 });
   const edgeMat = lit(0xffd38a, 0xffb347), thrMat = lit(0x37e08a, 0x18c86a), endMat = lit(0xff5040, 0xe02a1a), appMat = lit(0xffffff, 0xfff4d8);
   for (let s = -1; s <= 1; s += 2) for (let d = -200; d <= 200; d += 25) {
@@ -408,7 +409,7 @@ export function buildWorld(scene, seed) {
     const g = new THREE.Mesh(lightGeo, thrMat); g.position.set(STRIP.x + k * 3.6, STRIP.y + 1, STRIP.z + 210); stripGroup.add(g);
     const r = new THREE.Mesh(lightGeo, endMat); r.position.set(STRIP.x + k * 3.6, STRIP.y + 1, STRIP.z - 210); stripGroup.add(r);
   }
-  const appGeo = new THREE.SphereGeometry(0.55, 8, 6);
+  const appGeo = new THREE.SphereGeometry(0.32, 8, 6);
   for (let d = 30; d <= 180; d += 30) for (let k = -2; k <= 2; k++) {
     const a = new THREE.Mesh(appGeo, appMat);
     const z = STRIP.z + 210 + d;
@@ -417,12 +418,13 @@ export function buildWorld(scene, seed) {
   }
   // PAPI: four lights left of the touchdown zone. Each shows white above its
   // angle and red below: two white + two red = on the 3° glide slope.
-  const papiRed = lit(0xff3a2a, 0xff2010), papiWhite = lit(0xffffff, 0xffffff);
+  const papiRed = lit(0xff2a1a, 0xff1a08), papiWhite = lit(0xffffff, 0xfff8ee);
+  papiRed.emissiveIntensity = 2.05; papiWhite.emissiveIntensity = 2.05;
   const papi = [];
-  const PAPI_Z = STRIP.z + 150;
+  const PAPI_Z = STRIP.z + 60;   // ~150 m past the threshold, by the touchdown zone
   for (let k = 0; k < 4; k++) {
-    const p = new THREE.Mesh(new THREE.SphereGeometry(3.1, 12, 10), papiRed);
-    p.position.set(STRIP.x - STRIP.w / 2 - 8 - k * 4, STRIP.y + 1.3, PAPI_Z);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(1.9, 12, 10), papiRed);
+    p.position.set(STRIP.x - STRIP.w / 2 - 7 - k * 4.2, STRIP.y + 1.3, PAPI_Z);
     stripGroup.add(p); papi.push(p);
   }
   const PAPI_ANG = [3.5, 3.17, 2.83, 2.5];
@@ -438,11 +440,19 @@ export function buildWorld(scene, seed) {
   const haloGeo = new THREE.BufferGeometry();
   haloGeo.setAttribute('position', new THREE.BufferAttribute(hPos, 3));
   haloGeo.setAttribute('color', new THREE.BufferAttribute(hCol, 3));
-  const haloMat = new THREE.PointsMaterial({ size: 9, map: new THREE.CanvasTexture(hc), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  // Halo size in screen pixels is capped, so a light right under the camera on
+  // short final stays a light, not a white disc over the aeroplane.
+  const haloMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
+    uniforms: { map: { value: new THREE.CanvasTexture(hc) } },
+    vertexShader: `varying vec3 vC; void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = clamp(9.0 * 700.0 / max(1.0, -mv.z), 3.0, 18.0); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform sampler2D map; varying vec3 vC; void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(min(vC, vec3(1.0)) * t.rgb, t.a * 0.85); }`,
+  });
   const halos = new THREE.Points(haloGeo, haloMat);
   stripGroup.add(halos);
   const papiHalo = papi.map((p) => haloSrc.indexOf(p));
-  let papiState = 'low';
+  let papiState = 'low', papiWhites = 0;
   function stepPapi(plane) {
     if (!plane) return;
     const dz = plane.z - PAPI_Z;
@@ -454,6 +464,7 @@ export function buildWorld(scene, seed) {
       if (j >= 0) { (w ? papiWhite : papiRed).emissive.toArray(hCol, j * 3); }
     });
     haloGeo.attributes.color.needsUpdate = true;
+    papiWhites = whites;
     papiState = whites <= 1 ? 'low' : whites >= 3 ? 'high' : 'on slope';
   }
   const sockPole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 9, 6), new THREE.MeshStandardMaterial({ color: 0xd8d8d8, roughness: 0.6, metalness: 0.4 }));
@@ -462,7 +473,7 @@ export function buildWorld(scene, seed) {
   sock.rotation.z = Math.PI / 2; sock.position.set(STRIP.x + 27, STRIP.y + 8.6, STRIP.z + 120);
   stripGroup.add(sockPole, sock);
   updaters.push((dt, t) => { sock.rotation.y = Math.sin(t * 0.7) * 0.5; sock.rotation.z = Math.PI / 2 + Math.sin(t * 1.3) * 0.12; });
-  const hangar = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 22, 16, 1, false, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.5, metalness: 0.25, emissive: 0x2a2418, emissiveIntensity: 0.6 }));
+  const hangar = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 22, 16, 1, false, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0xc4bba8, roughness: 0.55, metalness: 0.2, emissive: 0x2a2418, emissiveIntensity: 0.6 }));
   hangar.rotation.z = Math.PI / 2; hangar.rotation.y = Math.PI / 2;
   hangar.position.set(STRIP.x - 34, STRIP.y + 0.5, STRIP.z + 150); hangar.castShadow = true;
   stripGroup.add(hangar);
@@ -489,7 +500,7 @@ export function buildWorld(scene, seed) {
     const T = TIMES[name]; timeName = name;
     skyU.top.value.setHex(T.top); skyU.mid.value.setHex(T.mid); skyU.low.value.setHex(T.low);
     const sd = new THREE.Vector3(...T.sun).normalize();
-    skyU.sunDir.value.copy(sd); skyU.night.value = name === 'night' ? 1 : 0;
+    skyU.sunDir.value.copy(sd); skyU.night.value = name === 'night' ? 1 : 0; skyU.glowAmt.value = name === 'dusk' ? 0.55 : name === 'afternoon' ? 0.2 : 0;
     sun.color.setHex(T.sunCol); sun.intensity = T.sunInt;
     sun.position.copy(sd).multiplyScalar(1700); sun.target.position.set(0, 0, 0);
     hemi.color.setHex(T.hemiSky); hemi.groundColor.setHex(T.hemiGround); hemi.intensity = T.hemiInt;
@@ -504,7 +515,7 @@ export function buildWorld(scene, seed) {
 
   return {
     heightAt, paint, clearPaint, addWake, clearWake, setTime,
-    get papiState() { return papiState; }, get timeName() { return timeName; },
+    get papiState() { return papiState; }, get papiWhites() { return papiWhites; }, get timeName() { return timeName; },
     update(dt, t, plane) { for (const u of updaters) u(dt, t); stepWake(dt); stepPapi(plane); },
   };
 }
