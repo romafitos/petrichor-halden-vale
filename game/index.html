@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>PETRICHOR — Firebomber of Halden Vale · 5 sorties · 4 fire behaviours · 6 upgrades · 12 medals</title>
+<style>
+  :root {
+    --ink: #f2ead8; --muted: #b8b0a0; --amber: #ffb347; --red: #ff5a3c; --pink: #ff6f8e;
+    --teal: #7ec8ff; --green: #8affc1; --panel: rgba(12, 16, 22, 0.74);
+    --hairline: rgba(255, 255, 255, 0.22);
+    --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-readout: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; color: var(--ink); font-family: var(--font-ui); }
+  #game, #game canvas { position: fixed; inset: 0; display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+
+  #readouts { position: fixed; top: 14px; left: 18px; display: flex; gap: 10px; }
+  .ro { background: var(--panel); border: 1px solid var(--hairline); border-radius: 8px; padding: 7px 13px; min-width: 104px; }
+  .ro small { display: block; font-size: 11px; letter-spacing: .14em; color: var(--muted); }
+  .ro b { font-family: var(--font-readout); font-size: 30px; line-height: 1.1; color: #fff; }
+  .ro b i { font-style: normal; font-size: 13px; color: var(--muted); }
+  #ro-spd b { color: var(--amber); } #ro-alt b { color: var(--teal); } #ro-hdg b { color: var(--green); }
+
+  #mission { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); width: min(460px, 40vw);
+    background: var(--panel); border: 1px solid var(--hairline); border-radius: 8px; padding: 7px 14px; text-align: center; }
+  #hud-sortie { font-size: 13px; font-weight: 700; letter-spacing: .16em; color: var(--amber); }
+  #hud-goal { font-size: 12px; color: var(--ink); margin-top: 2px; }
+  #mrow { display: flex; justify-content: center; align-items: baseline; gap: 14px; margin-top: 2px; }
+  #hud-clock { font-family: var(--font-readout); font-size: 24px; color: #fff; }
+  #hud-clock.urgent { color: var(--red); }
+  #hud-wind { font-size: 12px; color: var(--muted); font-family: var(--font-readout); }
+  #hud-wind b { color: #fff; }
+  #firebar { height: 7px; background: rgba(255,255,255,.14); border-radius: 4px; margin-top: 5px; overflow: hidden; }
+  #hud-fire { height: 100%; width: 20%; background: linear-gradient(90deg, #ffb347, #ff5a1a); }
+  #hud-fire.danger { background: var(--red); }
+  #hud-fire-num { font-size: 12px; color: var(--muted); font-family: var(--font-readout); margin-top: 3px; }
+
+  #tanks { position: fixed; top: 14px; right: 18px; width: 220px; display: grid; gap: 7px; }
+  .gauge { background: var(--panel); border: 1px solid var(--hairline); border-radius: 8px; padding: 7px 12px; }
+  .gauge .row { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: .08em; color: var(--muted); }
+  .gauge .row b { color: #fff; font-family: var(--font-readout); }
+  .bar { height: 8px; background: rgba(255,255,255,.14); border-radius: 4px; margin-top: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--teal); }
+  #hud-fuel { background: var(--green); }
+  #hud-score { font-family: var(--font-readout); font-size: 18px; font-weight: 700; color: var(--amber); text-align: right; text-shadow: 0 1px 6px rgba(0,0,0,.9); }
+  #hud-medals { font-family: var(--font-readout); font-size: 12px; color: var(--ink); text-align: right; text-shadow: 0 1px 6px rgba(0,0,0,.9); }
+
+  #radio { position: fixed; top: 92px; left: 18px; width: 380px; display: none; background: rgba(10,14,20,.8);
+    border: 1px solid var(--hairline); border-left: 3px solid var(--amber); border-radius: 6px; padding: 8px 12px; }
+  #radio-who { font-size: 11px; letter-spacing: .14em; color: var(--amber); font-weight: 700; }
+  #radio-say { font-size: 14px; line-height: 1.4; color: #fff; margin-top: 3px; }
+
+  #mapwrap { position: fixed; left: 18px; bottom: 18px; }
+  #mapwrap small { display: table; background: rgba(10,14,20,.72); padding: 2px 8px; border-radius: 4px; font-size: 11px; letter-spacing: .14em; color: var(--muted); margin-bottom: 4px; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+  #minimap { border: 1px solid var(--hairline); border-radius: 8px; }
+
+  #hud-msg { position: fixed; top: 160px; left: 50%; transform: translateX(-50%); font-family: var(--font-readout); white-space: nowrap;
+    font-size: 17px; letter-spacing: .06em; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.95); transition: opacity .3s;
+    background: rgba(10,14,20,.55); padding: 4px 12px; border-radius: 6px; }
+  #hud-papi { position: fixed; top: 198px; left: 50%; transform: translateX(-50%); display: none; font-family: var(--font-readout);
+    font-size: 15px; letter-spacing: .1em; color: var(--green); text-shadow: 0 2px 8px rgba(0,0,0,.95); }
+  #hud-stall { position: fixed; top: 228px; left: 50%; transform: translateX(-50%); display: none;
+    font-family: var(--font-readout); font-size: 20px; font-weight: 700; color: var(--red); letter-spacing: .12em;
+    text-shadow: 0 2px 8px rgba(0,0,0,.9); animation: blink .5s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  #keys { position: fixed; right: 18px; bottom: 18px; text-align: right; font-size: 12px; color: var(--muted);
+    line-height: 1.7; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+  #keys kbd { padding: 1px 6px; border: 1px solid var(--hairline); border-radius: 4px; font-family: var(--font-readout); color: var(--ink); background: rgba(0,0,0,.35); }
+
+  /* Cockpit: the six-pack panel across the bottom; map and key hints step aside. */
+  #dash { position: fixed; left: 0; bottom: 0; width: 100%; height: 190px; display: none; }
+  body.cockpit #mapwrap, body.cockpit #keys { display: none; }
+  body.shot #keys { display: none; }
+
+  #banner { position: fixed; top: 30%; left: 50%; transform: translateX(-50%); width: min(720px, 90vw); text-align: center; opacity: 0; pointer-events: none; transition: opacity .4s; }
+  #banner.show { opacity: 1; pointer-events: auto; }
+  #banner h2 { margin: 0; font-size: 42px; letter-spacing: .06em; text-shadow: 0 3px 14px rgba(0,0,0,.9); }
+  #banner p { margin: 8px 0 0; font-size: 17px; color: var(--ink); text-shadow: 0 2px 8px rgba(0,0,0,.9); }
+  #banner.win h2 { color: var(--green); } #banner.lose h2 { color: var(--red); } #banner.info h2 { color: var(--amber); }
+  #play-again { margin-top: 18px; font: inherit; font-weight: 600; padding: 12px 22px; border: 1px solid var(--amber);
+    border-radius: 8px; background: var(--amber); color: #1a1410; cursor: pointer; display: none; }
+  #banner.lose #play-again { display: inline-block; }
+
+  #debrief { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(12,10,8,.7); pointer-events: auto; }
+  #debrief[hidden] { display: none; }
+  #debrief-body { width: min(620px, 92vw); background: #211a14; border: 1px solid var(--hairline); border-radius: 10px; padding: 26px 30px; }
+  #debrief-body h2 { margin: 0 0 10px; color: var(--green); font-size: 24px; letter-spacing: .04em; }
+  #debrief-body p { margin: 6px 0; color: var(--ink); line-height: 1.5; }
+  .shop { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+  .shop li span { float: right; color: var(--amber); font-family: var(--font-readout); }
+  .shop li.own span { color: var(--green); }
+  kbd { min-width: 22px; padding: 1px 6px; border: 1px solid var(--hairline); border-radius: 4px; font-family: var(--font-readout); font-size: 12px; color: var(--ink); display: inline-block; text-align: center; }
+
+  .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(16, 12, 10, 0.84); }
+  .overlay[hidden] { display: none; }
+  .panel { width: min(600px, 94vw); padding: 32px; background: #211a14; border: 1px solid var(--hairline); border-radius: 10px; }
+  .panel h1 { margin: 0 0 4px; font-size: 40px; line-height: 1.05; letter-spacing: .02em; }
+  .panel h1 span { display: block; font-size: 19px; color: var(--amber); letter-spacing: .04em; margin-top: 4px; }
+  .panel p { margin: 0 0 16px; font-size: 15px; line-height: 1.6; color: var(--muted); }
+  .panel p b { color: var(--ink); }
+  #play { font: inherit; font-weight: 700; font-size: 17px; padding: 13px 24px; border: 1px solid var(--amber); border-radius: 8px; background: var(--amber); color: #1a1410; cursor: pointer; }
+  #play:hover { background: var(--ink); border-color: var(--ink); }
+  .keys { margin: 20px 0 0; padding: 0; list-style: none; display: grid; gap: 7px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud" aria-hidden="true">
+  <div id="readouts">
+    <div class="ro" id="ro-spd"><small>AIRSPEED</small><b><span id="hud-spd">0</span> <i>kt</i></b></div>
+    <div class="ro" id="ro-alt"><small>ALTITUDE</small><b><span id="hud-alt">0</span> <i>ft</i></b></div>
+    <div class="ro" id="ro-hdg"><small>HEADING</small><b><span id="hud-hdg">000</span><i>°</i></b></div>
+  </div>
+  <div id="radio"><div id="radio-who"></div><div id="radio-say"></div></div>
+  <div id="mission">
+    <div id="hud-sortie">SORTIE 1/5</div>
+    <div id="hud-goal"></div>
+    <div id="mrow"><span id="hud-clock">10:00</span><span id="hud-wind"></span></div>
+    <div id="firebar"><div id="hud-fire"></div></div>
+    <div id="hud-fire-num">—</div>
+  </div>
+  <div id="tanks">
+    <div class="gauge"><div class="row"><span id="hud-tank-lbl">WATER TANK</span><b id="hud-tank-num">0%</b></div><div class="bar"><i id="hud-tank"></i></div></div>
+    <div class="gauge"><div class="row"><span>FUEL</span><b id="hud-fuel-num">100%</b></div><div class="bar"><i id="hud-fuel"></i></div></div>
+    <div id="hud-score">0 ac saved</div>
+    <div id="hud-medals">MEDALS 0/12</div>
+  </div>
+  <div id="mapwrap"><small>HALDEN VALE</small><canvas id="minimap" width="190" height="190"></canvas></div>
+  <div id="hud-stall">⚠ STALL — NOSE DOWN, POWER UP</div>
+  <div id="hud-papi"></div>
+  <div id="hud-msg"></div>
+  <div id="keys">
+    <kbd>↑</kbd><kbd>↓</kbd> pitch &nbsp; <kbd>←</kbd><kbd>→</kbd> bank &nbsp; <kbd>W</kbd>/<kbd>S</kbd> throttle<br>
+    <kbd>Space</kbd> drop &nbsp; <kbd>C</kbd> cockpit &nbsp; <kbd>F</kbd> foam (on strip) &nbsp; <kbd>R</kbd> retry
+  </div>
+  <canvas id="dash" width="1280" height="190"></canvas>
+  <div id="banner"><h2></h2><p></p><button id="play-again" type="button">Fly it again</button></div>
+</div>
+<div id="debrief" hidden><section id="debrief-body"></section></div>
+
+<div id="overlay" class="overlay">
+  <section class="panel" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+    <h1 id="overlay-title">PETRICHOR <span>Firebomber of Halden Vale</span></h1>
+    <p>Lightning lit <b>Corran Ridge</b> last night, and the valley town of <b>Halden</b> sits downwind. You fly <b>Kingfisher 7</b>, the last amphibious airtanker in the vale. <b>Ines Varga</b> runs Halden Dispatch, <b>Old Bram</b> watches from Corran Lookout, and <b>Dita Salo</b> refuses to leave the <b>Vale Observatory</b>. Skim <b>Lake Merrow</b> to scoop, bomb the line, land on Corran strip for your grade.</p>
+    <p><b>5 sorties</b> from first light to night watch · <b>4 fire behaviours</b>: wind spread, ember spot fires, crown runs, re-ignition · water or <b>pink foam retardant</b> · <b>graded landings S–D</b> on the PAPI · <b>6 hangar upgrades</b> · <b>12 medals</b>.</p>
+    <button id="play" type="button">Take off</button>
+    <ul class="keys">
+      <li><kbd>↑</kbd><kbd>↓</kbd> pitch &nbsp; <kbd>←</kbd><kbd>→</kbd> bank (or drag the mouse) &nbsp; <kbd>Q</kbd>/<kbd>E</kbd> rudder</li>
+      <li><kbd>W</kbd>/<kbd>S</kbd> throttle &nbsp; <kbd>Space</kbd> drop the load &nbsp; <kbd>F</kbd> water/foam (on the strip)</li>
+      <li><kbd>C</kbd> cockpit / chase &nbsp; <kbd>P</kbd> pause &nbsp; <kbd>R</kbd> retry sortie &nbsp; <kbd>M</kbd> mute &nbsp; debrief: <kbd>1</kbd>–<kbd>6</kbd> buy, <kbd>N</kbd> next</li>
+      <li>Scoop low and level at 55–120 kt. The load falls ahead of you — lead the fire. When the line holds, land: sink rate, centreline and speed set your grade.</li>
+    </ul>
+  </section>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
